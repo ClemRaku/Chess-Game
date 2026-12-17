@@ -1,24 +1,9 @@
-"""Python Chess - a complete two-player chess game with a Tkinter UI.
-
-Run with:
-    python chess_game.py
-
-Only the Python standard library is required. Click a piece to select it,
-then click a highlighted square to move. The engine implements all standard
-chess rules, including castling, en passant, promotion and draw detection.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox
-
-
-# ---------------------------------------------------------------------------
-# Chess engine
-# ---------------------------------------------------------------------------
 
 FILES = "abcdefgh"
 START_BOARD = (
@@ -40,37 +25,27 @@ BISHOP_DIRS = ((-1, -1), (-1, 1), (1, -1), (1, 1))
 PIECE_VALUES = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 0}
 PIECE_GLYPHS = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
 
-
 def piece_color(piece: str) -> str:
-    """Return 'w' or 'b' for a non-empty piece character."""
     return "w" if piece.isupper() else "b"
-
 
 def inside(r: int, c: int) -> bool:
     return 0 <= r < 8 and 0 <= c < 8
 
-
 def square_name(r: int, c: int) -> str:
     return FILES[c] + str(8 - r)
 
-
 @dataclass(frozen=True)
 class Move:
-    """A single chess move. Rows count from 0 (rank 8) to 7 (rank 1)."""
-
     from_r: int
     from_c: int
     to_r: int
     to_c: int
-    promotion: str | None = None    # "Q", "R", "B" or "N"
-    castle: str | None = None       # "K" for kingside, "Q" for queenside
+    promotion: str | None = None
+    castle: str | None = None
     en_passant: bool = False
-
 
 @dataclass
 class HistoryEntry:
-    """Snapshot of the game before a move, plus details about that move."""
-
     board: list[list[str]]
     turn: str
     castling: dict[str, bool]
@@ -81,22 +56,16 @@ class HistoryEntry:
     san: str
     captured: str | None
 
-
 @dataclass(frozen=True)
 class GameStatus:
     over: bool
-    winner: str | None          # "w", "b" or None
-    reason: str                 # "checkmate", "stalemate", "" ...
+    winner: str | None
+    reason: str
     in_check: bool
 
-
 class ChessGame:
-    """Two-player chess rules engine (no computer opponent)."""
-
     def __init__(self) -> None:
         self.reset()
-
-    # ----- game setup ------------------------------------------------------
 
     def reset(self) -> None:
         self.board: list[list[str]] = [list(row) for row in START_BOARD]
@@ -115,8 +84,6 @@ class ChessGame:
     def king_square(self, color: str) -> tuple[int, int] | None:
         return self._find_king(self.board, color)
 
-    # ----- move generation -------------------------------------------------
-
     def _add_pawn_moves(self, moves, fr, fc, tr, tc, promote):
         if promote:
             for piece in ("Q", "R", "B", "N"):
@@ -125,7 +92,6 @@ class ChessGame:
             moves.append(Move(fr, fc, tr, tc))
 
     def _pseudo_moves(self, color: str) -> list[Move]:
-        """All moves that follow piece movement rules (may leave king in check)."""
         board = self.board
         moves: list[Move] = []
 
@@ -240,8 +206,6 @@ class ChessGame:
 
     @staticmethod
     def _attacked(board, r: int, c: int, by_color: str) -> bool:
-        """Is square (r, c) attacked by any piece of by_color?"""
-        # Pawns (a white pawn attacks diagonally upward, i.e. from row + 1).
         pawn = "P" if by_color == "w" else "p"
         pawn_row = r + 1 if by_color == "w" else r - 1
         if 0 <= pawn_row < 8:
@@ -249,7 +213,6 @@ class ChessGame:
                 if 0 <= pc < 8 and board[pawn_row][pc] == pawn:
                     return True
 
-        # Knights and king.
         knight = "N" if by_color == "w" else "n"
         for dr, dc in KNIGHT_STEPS:
             nr, nc = r + dr, c + dc
@@ -261,7 +224,6 @@ class ChessGame:
             if inside(nr, nc) and board[nr][nc] == king:
                 return True
 
-        # Sliding pieces.
         rook = "R" if by_color == "w" else "r"
         bishop = "B" if by_color == "w" else "b"
         queen = "Q" if by_color == "w" else "q"
@@ -291,7 +253,6 @@ class ChessGame:
 
     @staticmethod
     def _apply_to_board(board, move: Move, color: str) -> None:
-        """Apply a move to a board (used both for real moves and simulations)."""
         piece = board[move.from_r][move.from_c]
         board[move.from_r][move.from_c] = "."
         if move.en_passant:
@@ -318,7 +279,6 @@ class ChessGame:
         return self._attacked(self.board, king[0], king[1], enemy)
 
     def legal_moves(self) -> list[Move]:
-        """Every legal move for the side to move."""
         color = self.turn
         enemy = "b" if color == "w" else "w"
         legal: list[Move] = []
@@ -330,10 +290,7 @@ class ChessGame:
                 legal.append(move)
         return legal
 
-    # ----- making and unmaking moves --------------------------------------
-
     def _san_for(self, move: Move, legal: list[Move]) -> str:
-        """Standard Algebraic Notation (without the +/# suffix)."""
         board = self.board
         piece = board[move.from_r][move.from_c]
         kind = piece.upper()
@@ -370,7 +327,6 @@ class ChessGame:
         return kind + disambiguation + ("x" if capture else "") + dest
 
     def _position_key(self) -> tuple:
-        """Key identifying a position for threefold-repetition detection."""
         ep = "-"
         if self.en_passant is not None:
             er, ec = self.en_passant
@@ -386,7 +342,6 @@ class ChessGame:
         return rows, self.turn, rights, ep
 
     def make_move(self, move: Move) -> str:
-        """Play a legal move, update the game state and return its SAN."""
         legal = self.legal_moves()
         if move not in legal:
             raise ValueError(f"Illegal move: {move}")
@@ -416,7 +371,6 @@ class ChessGame:
             captured=captured,
         )
 
-        # Update castling rights: king moves, rook moves, or a rook is captured.
         if kind == "K":
             self.castling[color + "K"] = False
             self.castling[color + "Q"] = False
@@ -428,7 +382,6 @@ class ChessGame:
 
         self._apply_to_board(board, move, color)
 
-        # En passant target is only available for the immediately following move.
         self.en_passant = None
         if kind == "P" and abs(move.to_r - move.from_r) == 2:
             self.en_passant = ((move.from_r + move.to_r) // 2, move.from_c)
@@ -444,7 +397,6 @@ class ChessGame:
         key = self._position_key()
         self.position_counts[key] = self.position_counts.get(key, 0) + 1
 
-        # Check/checkmate suffix in SAN.
         if self._in_check(enemy):
             san += "#" if not self.legal_moves() else "+"
         snapshot.san = san
@@ -459,7 +411,6 @@ class ChessGame:
             self.castling[color + "K"] = False
 
     def undo(self) -> bool:
-        """Take back the last move. Returns False if there is nothing to undo."""
         if not self.history:
             return False
 
@@ -479,10 +430,7 @@ class ChessGame:
         self.fullmove_number = entry.fullmove_number
         return True
 
-    # ----- game information ------------------------------------------------
-
     def captured_pieces(self, capturer: str) -> list[str]:
-        """Pieces of the opposing color that `capturer` ('w' or 'b') has taken."""
         target = "b" if capturer == "w" else "w"
         order = "PNBRQK"
         pieces = [
@@ -493,7 +441,6 @@ class ChessGame:
         return sorted(pieces, key=lambda p: order.index(p.upper()))
 
     def _insufficient_material(self) -> bool:
-        """True when neither side can possibly deliver checkmate."""
         minors: list[str] = []
         bishop_colors: set[int] = set()
         for r in range(8):
@@ -510,11 +457,10 @@ class ChessGame:
             return True
         if len(minors) == 1:
             return True
-        # Only bishops left, all on the same color complex.
+
         return all(p.upper() == "B" for p in minors) and len(bishop_colors) == 1
 
     def status(self, legal_moves: list[Move] | None = None) -> GameStatus:
-        """Current game state: ongoing, checkmate or one of the draw rules."""
         legal = self.legal_moves() if legal_moves is None else legal_moves
         checked = self._in_check(self.turn)
 
@@ -538,11 +484,6 @@ class ChessGame:
                 if piece != "." and piece_color(piece) == color:
                     total += PIECE_VALUES[piece.upper()]
         return total
-
-
-# ---------------------------------------------------------------------------
-# Tkinter user interface
-# ---------------------------------------------------------------------------
 
 BG = "#151923"
 SIDEBAR_BG = "#1c2230"
@@ -575,19 +516,14 @@ DRAW_REASONS = {
     "threefold-repetition": "Threefold repetition",
 }
 
-
 def pick_font(root: tk.Misc, candidates: list[str]) -> str:
-    """Return the first installed font family from candidates."""
     available = set(tkfont.families(root))
     for name in candidates:
         if name in available:
             return name
     return tkfont.nametofont("TkDefaultFont").actual("family")
 
-
 class ChessApp:
-    """Tkinter front end for ChessGame."""
-
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("Python Chess")
@@ -618,8 +554,6 @@ class ChessApp:
         self._build_ui()
         self._bind_keys()
         self._refresh()
-
-    # ----- layout ----------------------------------------------------------
 
     def _build_ui(self) -> None:
         main = tk.Frame(self.root, bg=BG, padx=18, pady=16)
@@ -798,8 +732,6 @@ class ChessApp:
         self.root.bind("<Control-n>", lambda _e: self.new_game())
         self.root.bind("<Escape>", lambda _e: self._clear_selection())
 
-    # ----- game actions ----------------------------------------------------
-
     def new_game(self) -> None:
         if self.game.history and not self.status.over:
             if not messagebox.askyesno(
@@ -833,8 +765,6 @@ class ChessApp:
         self.move_text.yview_scroll(-1 if event.delta > 0 else 1, "units")
         return "break"
 
-    # ----- refreshing the display -----------------------------------------
-
     def _refresh(self) -> None:
         legal = self.game.legal_moves()
         self.status = self.game.status(legal)
@@ -851,7 +781,6 @@ class ChessApp:
         game = self.game
         status = self.status
 
-        # Turn card.
         if status.over:
             if status.winner:
                 title = "Checkmate"
@@ -881,7 +810,6 @@ class ChessApp:
         else:
             self.turn_dot.create_oval(2, 2, 18, 18, fill="#1a1e27", outline="#b7c0cf", width=2)
 
-        # Captured pieces and material balance.
         white_caps = game.captured_pieces("w")
         black_caps = game.captured_pieces("b")
         self._set_captured_label(self.cap_white, white_caps)
@@ -895,7 +823,6 @@ class ChessApp:
         else:
             self.adv_label.configure(text="Even", fg=MUTED)
 
-        # Move list.
         text = self.move_text
         text.configure(state="normal")
         text.delete("1.0", "end")
@@ -928,8 +855,6 @@ class ChessApp:
             cursor="hand2" if can_undo else "arrow",
         )
 
-    # ----- drawing the board ----------------------------------------------
-
     def _draw_board(self) -> None:
         canvas = self.canvas
         canvas.delete("all")
@@ -955,7 +880,6 @@ class ChessApp:
                 r, c = 7 - r, 7 - c
             return r, c
 
-        # Squares and highlights.
         for dr in range(8):
             for dc in range(8):
                 r = 7 - dr if self.flipped else dr
@@ -973,7 +897,6 @@ class ChessApp:
                     fill = SELECTED
                 canvas.create_rectangle(x0, y0, x0 + sq, y0 + sq, fill=fill, outline=fill)
 
-        # Coordinates around the board.
         coord_font = (self.ui_font, 9, "bold")
         for dc in range(8):
             col = 7 - dc if self.flipped else dc
@@ -988,7 +911,6 @@ class ChessApp:
                 text=str(8 - row), font=coord_font, fill=COORD,
             )
 
-        # Pieces.
         piece_font = (self.piece_font, -max(12, int(sq * 0.72)))
         shadow = max(1, sq // 46)
         for dr in range(8):
@@ -1010,7 +932,6 @@ class ChessApp:
                 else:
                     canvas.create_text(cx, cy, text=glyph, font=piece_font, fill=BLACK_PIECE)
 
-        # Legal-move markers for the selected piece.
         if self.selected is not None and not self.status.over:
             targets: dict[tuple[int, int], bool] = {}
             for move in self.legal_moves:
@@ -1036,8 +957,6 @@ class ChessApp:
                         fill=DOT, outline="",
                     )
 
-    # ----- mouse interaction ----------------------------------------------
-
     def _square_at(self, x: int, y: int) -> tuple[int, int] | None:
         if self._layout is None:
             return None
@@ -1058,7 +977,6 @@ class ChessApp:
             return
         r, c = square
 
-        # If a piece is selected and this square is one of its legal targets, move.
         if self.selected is not None:
             candidates = [
                 m for m in self.legal_moves
@@ -1098,10 +1016,7 @@ class ChessApp:
             self._cursor = cursor
             self.canvas.configure(cursor=cursor)
 
-    # ----- promotion dialog ------------------------------------------------
-
     def _ask_promotion(self, color: str) -> str | None:
-        """Ask which piece a pawn should become. Returns 'Q', 'R', 'B', 'N' or None."""
         dialog = tk.Toplevel(self.root)
         dialog.title("Promote Pawn")
         dialog.configure(bg=SIDEBAR_BG)
@@ -1170,12 +1085,10 @@ class ChessApp:
         dialog.wait_window()
         return choice["piece"]
 
-
 def main() -> None:
     root = tk.Tk()
     ChessApp(root)
     root.mainloop()
-
 
 if __name__ == "__main__":
     main()
